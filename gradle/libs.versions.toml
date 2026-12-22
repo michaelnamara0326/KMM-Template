@@ -29,6 +29,7 @@ ktor = "3.6.3"
 koin = "4.2.2"
 multiplatformSettings = "1.3.0"
 kermit = "2.2.1"
+ksafe = "3.3.2"
 coil = "3.7.0"
 mokoPermissions = "0.20.1"
 buildkonfig = "0.25.0"
@@ -67,6 +68,7 @@ kotlinx-datetime = { module = "org.jetbrains.kotlinx:kotlinx-datetime", version.
 ktor-client-core = { module = "io.ktor:ktor-client-core", version.ref = "ktor" }
 ktor-client-contentNegotiation = { module = "io.ktor:ktor-client-content-negotiation", version.ref = "ktor" }
 ktor-client-logging = { module = "io.ktor:ktor-client-logging", version.ref = "ktor" }
+ktor-client-auth = { module = "io.ktor:ktor-client-auth", version.ref = "ktor" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 ktor-client-darwin = { module = "io.ktor:ktor-client-darwin", version.ref = "ktor" }
 ktor-client-mock = { module = "io.ktor:ktor-client-mock", version.ref = "ktor" }
@@ -85,6 +87,9 @@ multiplatformSettings = { module = "com.russhwolf:multiplatform-settings", versi
 multiplatformSettings-noArg = { module = "com.russhwolf:multiplatform-settings-no-arg", version.ref = "multiplatformSettings" }
 multiplatformSettings-coroutines = { module = "com.russhwolf:multiplatform-settings-coroutines", version.ref = "multiplatformSettings" }
 multiplatformSettings-test = { module = "com.russhwolf:multiplatform-settings-test", version.ref = "multiplatformSettings" }
+
+# Secure storage（加密 key-value：Android Keystore / iOS Keychain）
+ksafe = { module = "eu.anifantakis:ksafe", version.ref = "ksafe" }
 
 # Logging
 kermit = { module = "co.touchlab:kermit", version.ref = "kermit" }

@@ -1,3 +1,4 @@
+import com.codingfeline.buildkonfig.compiler.FieldSpec.Type.BOOLEAN
 import com.codingfeline.buildkonfig.compiler.FieldSpec.Type.STRING
 import java.util.Properties
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
@@ -12,6 +13,8 @@ plugins {
     alias(libs.plugins.buildkonfig)
 }
 
+val appNamespace: String = providers.gradleProperty("app.namespace").get()
+
 kotlin {
     listOf(
         iosArm64(),
@@ -23,7 +26,7 @@ kotlin {
         }
     }
     android {
-        namespace = "com.michaelnamara.kmmtemplate.shared"
+        namespace = "$appNamespace.shared"
         compileSdk {
             version = release(libs.versions.android.compileSdk.get().toInt()) {
                 minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
@@ -44,6 +47,9 @@ kotlin {
         }.configure {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
+    }
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
     }
     sourceSets {
         androidMain.dependencies {
@@ -82,6 +88,7 @@ kotlin {
             implementation(libs.ktor.client.core)
             implementation(libs.ktor.client.contentNegotiation)
             implementation(libs.ktor.client.logging)
+            implementation(libs.ktor.client.auth)
             implementation(libs.ktor.serialization.kotlinxJson)
 
             // DI
@@ -94,6 +101,7 @@ kotlin {
             implementation(libs.multiplatformSettings)
             implementation(libs.multiplatformSettings.noArg)
             implementation(libs.multiplatformSettings.coroutines)
+            implementation(libs.ksafe)
 
             // Logging / Image / Permissions
             implementation(libs.kermit)
@@ -119,17 +127,97 @@ dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
 
-// 機密與環境設定：讀 secrets.properties（不進版控），沒有就用預設值。
-// 在 common 程式碼用 AppBuildConfig.BASE_URL 取用。
+// ── 環境設定 ──────────────────────────────────────────────────────────────
+// 在 common 程式碼用 AppBuildConfig.BASE_URL 等取用。
+// 切換環境：-Pbuildkonfig.flavor=staging|prod（預設 dev），
+// Xcode 建置無法帶 -P，可改在 local.properties 寫 buildkonfig.flavor=prod。
+// 機密值讀自 secrets.properties（不進版控）；key 可加 flavor 前綴覆寫，例如 prod.BASE_URL。
 val secrets = Properties().apply {
     rootProject.file("secrets.properties").takeIf { it.exists() }?.inputStream()?.use(::load)
 }
 
+fun secret(key: String, flavor: String? = null, default: String = ""): String =
+    flavor?.let { secrets.getProperty("$it.$key") } ?: secrets.getProperty(key, default)
+
 buildkonfig {
-    packageName = "com.michaelnamara.kmmtemplate"
-    objectName = "AppBuildConfig"
+    packageName = "$appNamespace.core.common"
+    exposeObjectWithName = "AppBuildConfig"
+    flavorPropertiesFile = rootProject.layout.projectDirectory.file("local.properties")
+
     defaultConfigs {
-        buildConfigField(STRING, "BASE_URL", secrets.getProperty("BASE_URL", "https://example.com/"))
-        buildConfigField(STRING, "API_KEY", secrets.getProperty("API_KEY", ""))
+        buildConfigField(STRING, "ENVIRONMENT", "dev")
+        buildConfigField(BOOLEAN, "IS_DEBUG", "true")
+        buildConfigField(STRING, "BASE_URL", secret("BASE_URL", default = "https://example.com/"))
+        buildConfigField(STRING, "API_KEY", secret("API_KEY"))
+    }
+    defaultConfigs("staging") {
+        buildConfigField(STRING, "ENVIRONMENT", "staging")
+        buildConfigField(BOOLEAN, "IS_DEBUG", "true")
+        buildConfigField(STRING, "BASE_URL", secret("BASE_URL", "staging", "https://staging.example.com/"))
+        buildConfigField(STRING, "API_KEY", secret("API_KEY", "staging"))
+    }
+    defaultConfigs("prod") {
+        buildConfigField(STRING, "ENVIRONMENT", "prod")
+        buildConfigField(BOOLEAN, "IS_DEBUG", "false")
+        buildConfigField(STRING, "BASE_URL", secret("BASE_URL", "prod", "https://example.com/"))
+        buildConfigField(STRING, "API_KEY", secret("API_KEY", "prod"))
     }
 }
+
+// ── Package 邊界檢查 ───────────────────────────────────────────────────────
+// 單一模組沒有編譯期隔離，用這個檢查守住「之後能直接拆成多模組」的邊界：
+//   core.*        只能 import core.*（不能依賴 feature 或 App 層的 di / navigation）
+//   feature.<x>   只能 import core.* 與自己（feature 之間不互相依賴）
+//                 且不能 import core.network、core.storage（資料一律經由 core.repository）
+//   core.network / core.storage 不能 import core.repository（資料來源不依賴使用它的人）
+//   其餘（App.kt、di、navigation）是組裝層，可以 import 全部
+// 執行：./gradlew :shared:checkPackageBoundaries（已掛在 check 底下）
+val checkPackageBoundaries = tasks.register("checkPackageBoundaries") {
+    group = "verification"
+    description = "Checks that core and feature packages respect the layering rules."
+    val sourceDir = layout.projectDirectory.dir("src")
+    val namespace = appNamespace
+    inputs.dir(sourceDir)
+
+    doLast {
+        val rootPath = namespace.replace('.', '/')
+        val importRegex = Regex("""^import\s+${Regex.escape(namespace)}\.([\w.]+)""")
+        val violations = mutableListOf<String>()
+        val featureForbidden = listOf("core.network.", "core.storage.")
+        val dataSourceForbidden = listOf("core.repository.")
+
+        sourceDir.asFileTree.matching { include("**/*.kt") }.forEach { file ->
+            val relative = file.invariantSeparatorsPath.substringAfter("/kotlin/$rootPath/", "")
+            val segments = relative.split('/')
+            val layer = segments.firstOrNull()
+            val allowedPrefixes = when (layer) {
+                "core" -> listOf("core.")
+                "feature" -> listOf("core.", "feature.${segments.getOrNull(1)}.")
+                else -> return@forEach
+            }
+            val forbidden = when {
+                // feature 只能透過 Repository 取資料，不能直接碰 API service、DTO 或儲存
+                layer == "feature" -> featureForbidden
+                layer == "core" && segments.getOrNull(1) in setOf("network", "storage") -> dataSourceForbidden
+                else -> emptyList()
+            }
+            file.useLines { lines ->
+                lines.forEachIndexed { index, line ->
+                    val imported = importRegex.find(line)?.groupValues?.get(1) ?: return@forEachIndexed
+                    if (allowedPrefixes.none { imported.startsWith(it) } || forbidden.any { imported.startsWith(it) }) {
+                        violations += "${file.name}:${index + 1}  ${line.trim()}"
+                    }
+                }
+            }
+        }
+
+        if (violations.isNotEmpty()) {
+            throw GradleException(
+                "Package 邊界違規（feature 只能用 core 與自己，資料只能經由 core.repository；core.network / core.storage 不能用 core.repository）：\n" +
+                    violations.joinToString("\n") { "  $it" }
+            )
+        }
+    }
+}
+
+tasks.named("check") { dependsOn(checkPackageBoundaries) }
