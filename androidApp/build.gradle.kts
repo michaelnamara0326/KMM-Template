@@ -14,13 +14,17 @@ dependencies {
     implementation(project(":shared"))
 
     implementation(libs.androidx.activity.compose)
+    implementation(project.dependencies.platform(libs.koin.bom))
+    implementation(libs.koin.android)
 
     implementation(libs.compose.uiToolingPreview)
     debugImplementation(libs.compose.uiTooling)
 }
 
+val appNamespace: String = providers.gradleProperty("app.namespace").get()
+
 android {
-    namespace = "com.michaelnamara.kmmtemplate"
+    namespace = appNamespace
     compileSdk {
         version = release(libs.versions.android.compileSdk.get().toInt()) {
             minorApiLevel = libs.versions.android.compileSdkMinor.get().toInt()
@@ -28,7 +32,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.michaelnamara.kmmtemplate"
+        applicationId = appNamespace
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = 1

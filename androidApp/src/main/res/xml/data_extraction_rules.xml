@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12 (API 31) 以上的備份規則。
+    KSafe 的加密資料（登入 token 等）不備份：解密金鑰在 Android Keystore，無法隨備份還原，
+    還原後的資料也解不開，不如直接排除。一般設定（SharedPreferences）照常備份。
+    若建立 KSafe 時有指定 fileName，檔名會是 eu_anifantakis_ksafe_datastore_<fileName>.preferences_pb，要一併加入。
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="datastore/eu_anifantakis_ksafe_datastore.preferences_pb" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/eu_anifantakis_ksafe_datastore.preferences_pb" />
+    </device-transfer>
+</data-extraction-rules>
