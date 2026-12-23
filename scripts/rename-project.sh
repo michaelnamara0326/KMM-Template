@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# 用模板開新專案時執行一次：替換 package / applicationId / iOS bundle id / App 名稱。
+# 就地替換 package / applicationId / iOS bundle id / App 名稱。
+# 開新專案請用 new-project.sh（問答式，會呼叫這支腳本）。
 #
 #   ./scripts/rename-project.sh com.acme.myapp MyApp
 #
-# - package 會成為 Android applicationId 、shared namespace 與 BuildKonfig 的根
+# - package 會成為 Android applicationId、iOS bundle id、shared namespace 與 BuildKonfig 的根
 # - App 名稱用於 rootProject.name、Android app_name、iOS PRODUCT_NAME（只能英數字）
 set -euo pipefail
 
