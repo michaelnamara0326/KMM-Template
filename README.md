@@ -16,6 +16,8 @@ iOS：在 `iosApp/Configuration/Config.xcconfig` 設定 `TEAM_ID`，用 Xcode �
 ## 結構
 
 ```
+AGENTS.md            給 AI 助手的規則與文件索引（CLAUDE.md 會引用它）
+ai-docs/             AI 助手依主題讀取的細節（feature、network、resources、testing、build）
 androidApp/          Android 進入點（MainApplication 啟動 Koin、MainActivity）
 iosApp/              iOS 進入點（iOSApp.init 啟動 Koin，SwiftUI 包 Compose）
 shared/src/commonMain/kotlin/<package>/
