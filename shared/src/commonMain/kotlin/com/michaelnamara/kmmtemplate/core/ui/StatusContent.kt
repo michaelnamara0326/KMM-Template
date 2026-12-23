@@ -14,6 +14,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import com.michaelnamara.kmmtemplate.core.designsystem.theme.Spacing
+import com.michaelnamara.kmmtemplate.core.resources.Res
+import com.michaelnamara.kmmtemplate.core.resources.common_retry
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun LoadingContent(modifier: Modifier = Modifier) {
@@ -39,7 +42,7 @@ fun ErrorContent(
             textAlign = TextAlign.Center,
         )
         if (onRetry != null) {
-            Button(onClick = onRetry) { Text("Retry") }
+            Button(onClick = onRetry) { Text(stringResource(Res.string.common_retry)) }
         }
     }
 }

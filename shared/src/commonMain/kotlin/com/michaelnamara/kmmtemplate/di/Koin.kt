@@ -8,10 +8,8 @@ import com.michaelnamara.kmmtemplate.core.network.di.networkModule
 import com.michaelnamara.kmmtemplate.core.repository.di.repositoryModule
 import com.michaelnamara.kmmtemplate.core.storage.di.platformStorageModule
 import com.michaelnamara.kmmtemplate.core.storage.di.storageModule
-import com.michaelnamara.kmmtemplate.feature.auth.di.authModule
 import com.michaelnamara.kmmtemplate.feature.detail.di.detailModule
 import com.michaelnamara.kmmtemplate.feature.home.di.homeModule
-import com.michaelnamara.kmmtemplate.feature.settings.di.settingsModule
 import org.koin.core.KoinApplication
 import org.koin.core.context.startKoin
 import org.koin.core.module.Module
@@ -26,10 +24,8 @@ val appModules: List<Module> = listOf(
     platformStorageModule,
     repositoryModule,
     // feature
-    authModule,
     homeModule,
     detailModule,
-    settingsModule,
 )
 
 /**

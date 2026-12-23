@@ -15,10 +15,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.michaelnamara.kmmtemplate.core.designsystem.component.AppTopBar
 import com.michaelnamara.kmmtemplate.core.designsystem.theme.AppTheme
 import com.michaelnamara.kmmtemplate.core.designsystem.theme.Spacing
-import com.michaelnamara.kmmtemplate.core.model.Item
+import com.michaelnamara.kmmtemplate.core.repository.item.response.ItemResponse
+import com.michaelnamara.kmmtemplate.core.resources.Res
+import com.michaelnamara.kmmtemplate.core.resources.detail_id
+import com.michaelnamara.kmmtemplate.core.resources.detail_title
 import com.michaelnamara.kmmtemplate.core.ui.ErrorContent
 import com.michaelnamara.kmmtemplate.core.ui.LoadingContent
 import com.michaelnamara.kmmtemplate.core.ui.toMessage
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -45,7 +49,7 @@ internal fun DetailScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { AppTopBar(title = state.item?.title ?: "Detail", onBack = onBack) },
+        topBar = { AppTopBar(title = state.item?.title ?: stringResource(Res.string.detail_title), onBack = onBack) },
     ) { padding ->
         val contentModifier = Modifier.fillMaxSize().padding(padding)
         when {
@@ -60,9 +64,9 @@ internal fun DetailScreen(
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
                 Text(state.item.title, style = MaterialTheme.typography.headlineMedium)
-                Text(state.item.description, style = MaterialTheme.typography.bodyLarge)
+                state.item.description?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
                 Text(
-                    "id: ${state.item.id}",
+                    stringResource(Res.string.detail_id, state.item.id),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -76,7 +80,7 @@ internal fun DetailScreen(
 private fun DetailScreenPreview() {
     AppTheme {
         DetailScreen(
-            state = DetailUiState(isLoading = false, item = Item("1", "Item 1", "Description")),
+            state = DetailUiState(isLoading = false, item = ItemResponse("1", "Item 1", "Description")),
             onAction = {},
             onBack = {},
         )

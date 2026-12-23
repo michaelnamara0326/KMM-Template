@@ -1,11 +1,11 @@
 package com.michaelnamara.kmmtemplate.feature.detail
 
 import com.michaelnamara.kmmtemplate.core.common.DataError
-import com.michaelnamara.kmmtemplate.core.model.Item
+import com.michaelnamara.kmmtemplate.core.repository.item.response.ItemResponse
 
 data class DetailUiState(
     val isLoading: Boolean = true,
-    val item: Item? = null,
+    val item: ItemResponse? = null,
     val error: DataError? = null,
 )
 

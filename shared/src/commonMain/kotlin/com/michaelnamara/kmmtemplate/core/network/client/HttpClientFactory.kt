@@ -1,6 +1,7 @@
 package com.michaelnamara.kmmtemplate.core.network.client
 
 import co.touchlab.kermit.Logger as KermitLogger
+import com.michaelnamara.kmmtemplate.core.network.auth.AuthTokenProvider
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.engine.HttpClientEngine
@@ -14,6 +15,7 @@ import io.ktor.client.plugins.defaultRequest
 import io.ktor.client.plugins.logging.LogLevel
 import io.ktor.client.plugins.logging.Logger
 import io.ktor.client.plugins.logging.Logging
+import io.ktor.client.statement.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.serialization.kotlinx.json.json
@@ -42,7 +44,7 @@ object HttpClientFactory {
     fun create(
         config: NetworkConfig,
         engine: HttpClientEngine = platformHttpEngine(),
-        tokenProvider: BearerTokenProvider? = null,
+        tokenProvider: AuthTokenProvider? = null,
     ): HttpClient = HttpClient(engine) {
         // 非 2xx 不拋例外，交給 NetworkService 統一轉成 AppResult
         expectSuccess = false
@@ -92,13 +94,17 @@ object HttpClientFactory {
         }
     }
 
-    private fun HttpClientConfig<*>.configureAuthentication(tokenProvider: BearerTokenProvider) {
+    private fun HttpClientConfig<*>.configureAuthentication(tokenProvider: AuthTokenProvider) {
         install(Auth) {
             bearer {
                 // 不快取：每次都從 TokenStore 讀（KSafe 有記憶體快取），登出後不會殘留舊 token
                 cacheTokens = false
                 loadTokens { tokenProvider.loadTokens() }
-                refreshTokens { tokenProvider.refreshTokens(oldTokens?.accessToken) }
+                refreshTokens {
+                    // 不用 oldTokens：cacheTokens = false 時它是「現在」存的 token，不是這次請求送出的
+                    val sentToken = response.request.headers[HttpHeaders.Authorization]?.removePrefix("Bearer ")
+                    tokenProvider.refreshTokens(failedAccessToken = sentToken)
+                }
             }
         }
     }

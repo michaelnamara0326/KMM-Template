@@ -2,107 +2,67 @@ package com.michaelnamara.kmmtemplate.core.repository.auth
 
 import com.michaelnamara.kmmtemplate.core.common.AppResult
 import com.michaelnamara.kmmtemplate.core.common.DataError
-import com.michaelnamara.kmmtemplate.core.testing.FakeTokenStore
-import com.michaelnamara.kmmtemplate.core.network.api.auth.AuthApiService
-import com.michaelnamara.kmmtemplate.core.network.api.auth.request.LoginRequest
-import com.michaelnamara.kmmtemplate.core.network.api.auth.request.RefreshTokenRequest
-import com.michaelnamara.kmmtemplate.core.network.api.auth.response.TokenResponse
 import com.michaelnamara.kmmtemplate.core.storage.AuthTokens
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
+import com.michaelnamara.kmmtemplate.core.testing.FakeTokenStore
+import com.michaelnamara.kmmtemplate.core.testing.MockHttp
+import com.michaelnamara.kmmtemplate.core.testing.bodyText
+import com.michaelnamara.kmmtemplate.core.testing.respondJson
+import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class DefaultAuthRepositoryTest {
 
-    private val stored = AuthTokens(accessToken = "a1", refreshToken = "r1")
+    @Test
+    fun loginSavesTokensAndLogoutClearsThem() = runTest {
+        val tokenStore = FakeTokenStore()
+        val http = MockHttp { respondJson("""{"access_token":"login-access","refresh_token":"login-refresh"}""") }
+        val repository = DefaultAuthRepository(http.network, tokenStore)
+        assertFalse(repository.isLoggedIn.first())
+
+        assertEquals(AppResult.Success(Unit), repository.login("ann", "secret"))
+        assertEquals("/v1/auth/login", http.lastRequest.url.encodedPath)
+        assertEquals("""{"username":"ann","password":"secret"}""", http.lastRequest.bodyText)
+        assertEquals(AuthTokens("login-access", "login-refresh"), tokenStore.tokens.value)
+        assertTrue(repository.isLoggedIn.first())
+
+        repository.logout()
+        assertNull(tokenStore.tokens.value)
+        assertFalse(repository.isLoggedIn.first())
+    }
 
     @Test
-    fun loginSavesTokensAndUpdatesSession() = runTest {
-        val tokenStore = FakeTokenStore()
-        val repository = DefaultAuthRepository(FakeAuthApi(), tokenStore)
-        assertEquals(SessionState.LoggedOut, repository.sessionState.first())
+    fun refreshCallsApiAndReturnsNewTokens() = runTest {
+        val http = MockHttp { respondJson("""{"access_token":"a2","refresh_token":"r2"}""") }
 
-        val result = repository.login("ann", "secret")
+        val result = DefaultAuthRepository(http.network, FakeTokenStore()).refresh("r1")
 
-        assertEquals(AppResult.Success(Unit), result)
-        assertEquals(AuthTokens("login-access", "login-refresh"), tokenStore.tokens.value)
-        assertEquals(SessionState.LoggedIn, repository.sessionState.first())
+        assertEquals(AppResult.Success(AuthTokens("a2", "r2")), result)
+        assertEquals("/v1/auth/refresh", http.lastRequest.url.encodedPath)
+        assertEquals("""{"refresh_token":"r1"}""", http.lastRequest.bodyText)
+    }
+
+    @Test
+    fun refreshKeepsOldRefreshTokenWhenBackendDoesNotRotateIt() = runTest {
+        val http = MockHttp { respondJson("""{"access_token":"a2"}""") }
+
+        val result = DefaultAuthRepository(http.network, FakeTokenStore()).refresh("r1")
+
+        assertEquals(AppResult.Success(AuthTokens("a2", "r1")), result)
     }
 
     @Test
     fun failedLoginKeepsLoggedOut() = runTest {
         val tokenStore = FakeTokenStore()
-        val api = FakeAuthApi(loginResult = AppResult.Failure(DataError.Network.Unauthorized))
-        val repository = DefaultAuthRepository(api, tokenStore)
+        val http = MockHttp { respondJson("{}", HttpStatusCode.Unauthorized) }
+        val repository = DefaultAuthRepository(http.network, tokenStore)
 
-        val result = repository.login("ann", "wrong")
-
-        assertEquals(AppResult.Failure(DataError.Network.Unauthorized), result)
+        assertEquals(AppResult.Failure(DataError.Network.Unauthorized), repository.login("ann", "wrong"))
         assertNull(tokenStore.tokens.value)
-    }
-
-    @Test
-    fun refreshSavesNewTokens() = runTest {
-        val tokenStore = FakeTokenStore(stored)
-        val api = FakeAuthApi()
-        val repository = DefaultAuthRepository(api, tokenStore)
-
-        val tokens = repository.refreshTokens(failedAccessToken = "a1")
-
-        assertEquals("new-access" to "new-refresh", tokens?.accessToken to tokens?.refreshToken)
-        assertEquals(listOf("r1"), api.refreshCalls)
-        assertEquals(AuthTokens("new-access", "new-refresh"), tokenStore.tokens.value)
-    }
-
-    @Test
-    fun refreshIsSkippedWhenAnotherRequestAlreadyRefreshed() = runTest {
-        // 401 的請求用的是 a0，但儲存的已經是 a1（被其他請求刷新過）
-        val tokenStore = FakeTokenStore(stored)
-        val api = FakeAuthApi()
-        val repository = DefaultAuthRepository(api, tokenStore)
-
-        val tokens = repository.refreshTokens(failedAccessToken = "a0")
-
-        assertEquals("a1" to "r1", tokens?.accessToken to tokens?.refreshToken)
-        assertEquals(emptyList(), api.refreshCalls)
-    }
-
-    @Test
-    fun rejectedRefreshTokenLogsOut() = runTest {
-        val tokenStore = FakeTokenStore(stored)
-        val api = FakeAuthApi(refreshResult = AppResult.Failure(DataError.Network.Unauthorized))
-        val repository = DefaultAuthRepository(api, tokenStore)
-
-        assertNull(repository.refreshTokens(failedAccessToken = "a1"))
-        assertNull(tokenStore.tokens.value)
-        assertEquals(SessionState.LoggedOut, repository.sessionState.first())
-    }
-
-    @Test
-    fun networkFailureDuringRefreshKeepsSession() = runTest {
-        val tokenStore = FakeTokenStore(stored)
-        val api = FakeAuthApi(refreshResult = AppResult.Failure(DataError.Network.NoInternet))
-        val repository = DefaultAuthRepository(api, tokenStore)
-
-        assertNull(repository.refreshTokens(failedAccessToken = "a1"))
-        assertEquals(stored, tokenStore.tokens.value)
-    }
-
-    private class FakeAuthApi(
-        val loginResult: AppResult<TokenResponse, DataError.Network> =
-            AppResult.Success(TokenResponse("login-access", "login-refresh")),
-        val refreshResult: AppResult<TokenResponse, DataError.Network> =
-            AppResult.Success(TokenResponse("new-access", "new-refresh")),
-    ) : AuthApiService {
-        val refreshCalls = mutableListOf<String>()
-
-        override suspend fun login(bodyParams: LoginRequest) = loginResult
-
-        override suspend fun refresh(bodyParams: RefreshTokenRequest): AppResult<TokenResponse, DataError.Network> {
-            refreshCalls += bodyParams.refreshToken
-            return refreshResult
-        }
     }
 }

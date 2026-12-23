@@ -13,6 +13,11 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.michaelnamara.kmmtemplate.core.designsystem.component.AppTopBar
 import com.michaelnamara.kmmtemplate.core.designsystem.theme.AppTheme
 import com.michaelnamara.kmmtemplate.core.designsystem.theme.Spacing
+import com.michaelnamara.kmmtemplate.core.resources.Res
+import com.michaelnamara.kmmtemplate.core.resources.common_app_name
+import com.michaelnamara.kmmtemplate.core.resources.settings_about
+import com.michaelnamara.kmmtemplate.core.resources.settings_about_hidden_tab_bar
+import org.jetbrains.compose.resources.stringResource
 
 /** 範例：標記了 HideTabBar 的頁面，進入時底部 tab 列會隱藏。 */
 @Composable
@@ -22,15 +27,15 @@ internal fun AboutScreen(
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { AppTopBar(title = "About", onBack = onBack) },
+        topBar = { AppTopBar(title = stringResource(Res.string.settings_about), onBack = onBack) },
     ) { padding ->
         Column(
             modifier = Modifier.fillMaxSize().padding(padding).padding(Spacing.md),
             verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            Text("KMMTemplate", style = MaterialTheme.typography.headlineMedium)
+            Text(stringResource(Res.string.common_app_name), style = MaterialTheme.typography.headlineMedium)
             Text(
-                "這個頁面在 SettingsNavigation 裡標記了 HideTabBar，所以進入時底部 tab 列會隱藏。",
+                stringResource(Res.string.settings_about_hidden_tab_bar),
                 style = MaterialTheme.typography.bodyLarge,
             )
         }

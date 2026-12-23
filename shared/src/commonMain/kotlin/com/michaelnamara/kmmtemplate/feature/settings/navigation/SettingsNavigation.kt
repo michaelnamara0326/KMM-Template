@@ -5,7 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.metadata
 import com.michaelnamara.kmmtemplate.core.navigation.HideTabBar
 import com.michaelnamara.kmmtemplate.feature.settings.AboutScreen
-import com.michaelnamara.kmmtemplate.feature.settings.SettingsRoute
+import com.michaelnamara.kmmtemplate.feature.settings.SettingsScreen
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.PolymorphicModuleBuilder
 
@@ -30,7 +30,7 @@ fun EntryProviderScope<NavKey>.settingsEntries(
     onBack: () -> Unit,
 ) {
     entry<SettingsKey> {
-        SettingsRoute(onOpenAbout = onOpenAbout)
+        SettingsScreen(onOpenAbout = onOpenAbout)
     }
     entry<AboutKey>(metadata = metadata { put(HideTabBar, true) }) {
         AboutScreen(onBack = onBack)

@@ -17,10 +17,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.michaelnamara.kmmtemplate.core.designsystem.component.AppTopBar
 import com.michaelnamara.kmmtemplate.core.designsystem.theme.AppTheme
-import com.michaelnamara.kmmtemplate.core.model.Item
+import com.michaelnamara.kmmtemplate.core.repository.item.response.ItemResponse
+import com.michaelnamara.kmmtemplate.core.resources.Res
+import com.michaelnamara.kmmtemplate.core.resources.home_title
 import com.michaelnamara.kmmtemplate.core.ui.ErrorContent
 import com.michaelnamara.kmmtemplate.core.ui.LoadingContent
 import com.michaelnamara.kmmtemplate.core.ui.toMessage
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Route：取得 ViewModel、轉接 callback。只有這一層知道 DI。 */
@@ -42,12 +45,12 @@ internal fun HomeRoute(
 internal fun HomeScreen(
     state: HomeUiState,
     onAction: (HomeAction) -> Unit,
-    onItemClick: (Item) -> Unit,
+    onItemClick: (ItemResponse) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Scaffold(
         modifier = modifier,
-        topBar = { AppTopBar(title = "Home") },
+        topBar = { AppTopBar(title = stringResource(Res.string.home_title)) },
     ) { padding ->
         val contentModifier = Modifier.fillMaxSize().padding(padding)
         when {
@@ -61,8 +64,8 @@ internal fun HomeScreen(
                 items(state.items, key = { it.id }) { item ->
                     ListItem(
                         modifier = Modifier.clickable { onItemClick(item) },
-                        supportingContent = {
-                            Text(item.description, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        supportingContent = item.description?.let { description ->
+                            { Text(description, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         },
                     ) {
                         Text(item.title)
@@ -80,7 +83,7 @@ private fun HomeScreenPreview() {
     AppTheme {
         HomeScreen(
             state = HomeUiState(
-                items = List(3) { Item("$it", "Item $it", "Description $it") },
+                items = List(3) { ItemResponse("$it", "Item $it", "Description $it") },
             ),
             onAction = {},
             onItemClick = {},
