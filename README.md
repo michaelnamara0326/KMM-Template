@@ -6,12 +6,16 @@ Kotlin Multiplatform（Android + iOS）的新專案模板，以輕量 App 為主
 ## 開新專案
 
 ```bash
-./scripts/rename-project.sh com.acme.myapp MyApp   # 改 package / applicationId / bundle id / App 名稱
-cp secrets.properties.example secrets.properties    # 填入 BASE_URL、API_KEY
-./gradlew :androidApp:assembleDebug
+./scripts/new-project.sh
 ```
 
-iOS：在 `iosApp/Configuration/Config.xcconfig` 設定 `TEAM_ID`，用 Xcode 開啟 `iosApp/` 執行。
+腳本會逐項詢問 App 名稱、位置、package、iOS bundle id、`TEAM_ID`、`BASE_URL`、`API_KEY`，確認後把模板複製到新資料夾並改好設定。模板本身不會被修改，也不會 commit。
+
+- 位置可以是新資料夾，或剛 clone 下來、只有 `.git` 的空 repo。
+- 複製的是模板最新的 commit，不含未 commit 的修改。
+- `TEAM_ID` 會從鑰匙圈的簽章憑證列出來選；只跑模擬器可以先跳過。
+
+之後要改設定：iOS 的 `TEAM_ID`、bundle id 在 `iosApp/Configuration/Config.xcconfig`；`BASE_URL`、`API_KEY` 在 `secrets.properties`。
 
 ## 結構
 

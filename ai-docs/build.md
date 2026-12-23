@@ -42,7 +42,8 @@ cd iosApp && xcodebuild -project iosApp.xcodeproj -scheme iosApp -sdk iphonesimu
 
 ## 腳本（`scripts/`）
 
-- `rename-project.sh <package> <AppName>`：開新專案時執行一次。會替換所有文字檔裡的 package 和 App 名稱，包含 `.md`，並搬移 source 資料夾。
+- `new-project.sh`：問答式開新專案。把模板最新的 commit 複製到另一個資料夾，呼叫 `rename-project.sh`，再寫入 `Config.xcconfig`、`secrets.properties`、`local.properties`。新增開專案時要填的設定，就在這裡加一題。
+- `rename-project.sh <package> <AppName>`：就地替換所有文字檔裡的 package 和 App 名稱，包含 `.md`，並搬移 source 資料夾。由 `new-project.sh` 呼叫；AI 助手或 CI 不方便問答時也可以直接用。
 - `new-feature.sh <name>`：以 `feature/home` 為範本建立 feature。說明見 `ai-docs/feature.md`。
 - **修改腳本後，要在複製出來的專案上實際跑一次**，不要在原本的專案上試：
 
@@ -51,4 +52,5 @@ rsync -a --exclude build --exclude .gradle --exclude .kotlin --exclude .git ./ /
 cd /tmp/kmm-copy && git init -q && ./scripts/new-feature.sh profile && ./gradlew :shared:check
 ```
 
+- 測 `new-project.sh` 時，複製出來的專案要先 commit 一次，因為它只複製已 commit 的內容。
 - 腳本開頭的檢查要在修改任何檔案之前完成，避免失敗時只改了一半。
