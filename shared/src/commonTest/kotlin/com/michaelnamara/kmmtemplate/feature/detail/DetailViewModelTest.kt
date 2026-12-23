@@ -25,6 +25,6 @@ class DetailViewModelTest : MainDispatcherTest() {
         val viewModel = DetailViewModel("missing", FakeItemRepository())
         testScheduler.advanceUntilIdle()
 
-        assertEquals(DataError.Local.NOT_FOUND, viewModel.state.value.error)
+        assertEquals(DataError.Network.Http(404), viewModel.state.value.error)
     }
 }

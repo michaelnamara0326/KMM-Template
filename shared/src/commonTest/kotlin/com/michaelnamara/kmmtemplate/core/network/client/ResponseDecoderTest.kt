@@ -14,7 +14,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /**
- * 示範專案如何依後端格式自訂 [ResponseDecoder]：API service 不需要任何修改。
+ * 示範專案如何依後端格式自訂 [ResponseDecoder]：Repository 不需要任何修改。
  * 這裡的 envelope 只是範例格式，實際專案照後端文件定義。
  */
 class ResponseDecoderTest {
@@ -40,11 +40,11 @@ class ResponseDecoderTest {
         override fun decodeError(statusCode: Int, body: String): DataError.Network =
             runCatching { json.decodeFromString(Envelope.serializer(JsonElement.serializer()), body).error }
                 .getOrNull()
-                ?.toNetworkError()
+                ?.toNetworkError(statusCode)
                 ?: super.decodeError(statusCode, body)
 
-        private fun EnvelopeError?.toNetworkError() =
-            DataError.Network.Business(code = this?.code ?: "UNKNOWN", message = this?.message)
+        private fun EnvelopeError?.toNetworkError(statusCode: Int? = null) =
+            DataError.Network.Business(code = this?.code ?: "UNKNOWN", message = this?.message, statusCode = statusCode)
     }
 
     @Serializable
@@ -78,7 +78,7 @@ class ResponseDecoderTest {
         }
 
         assertEquals(
-            AppResult.Failure(DataError.Network.Business("E422", null)),
+            AppResult.Failure(DataError.Network.Business("E422", null, statusCode = 422)),
             http.network.get<Profile>(path = "me"),
         )
     }

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 共用 -->
+    <string name="common_app_name">KMMTemplate</string>
+    <string name="common_retry">Retry</string>
+    <string name="common_back">Back</string>
+
+    <!-- 錯誤訊息（DataErrorText.kt） -->
+    <string name="error_no_internet">No internet connection.</string>
+    <string name="error_timeout">The request timed out.</string>
+    <string name="error_unauthorized">Please sign in again.</string>
+    <string name="error_forbidden">You don't have permission to do that.</string>
+    <string name="error_not_found">Not found.</string>
+    <string name="error_too_many_requests">Too many requests. Please try again later.</string>
+    <string name="error_server">Server error. Please try again later.</string>
+    <string name="error_unexpected_response">Unexpected response from the server.</string>
+    <string name="error_disk_full">Not enough storage space.</string>
+    <string name="error_unknown">Something went wrong.</string>
+    <string name="error_unknown_with_code">Something went wrong. (%1$s)</string>
+
+    <!-- home -->
+    <string name="home_title">Home</string>
+
+    <!-- detail -->
+    <string name="detail_title">Detail</string>
+    <string name="detail_id">ID: %1$s</string>
+
+    <!-- settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_environment">Environment</string>
+    <string name="settings_base_url">Base URL</string>
+    <string name="settings_platform">Platform</string>
+    <string name="settings_about">About</string>
+    <string name="settings_about_hidden_tab_bar">This page is marked with HideTabBar in SettingsNavigation, so the bottom tab bar is hidden here.</string>
+</resources>

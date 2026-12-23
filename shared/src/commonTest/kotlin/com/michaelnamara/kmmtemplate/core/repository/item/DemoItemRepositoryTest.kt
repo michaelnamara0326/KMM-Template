@@ -21,6 +21,6 @@ class DemoItemRepositoryTest {
         })
 
         assertIs<AppResult.Success<*>>(repository.getItem("item-1"))
-        assertEquals(AppResult.Failure(DataError.Local.NOT_FOUND), repository.getItem("missing"))
+        assertEquals(AppResult.Failure(DataError.Network.Http(404)), repository.getItem("missing"))
     }
 }

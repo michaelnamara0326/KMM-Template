@@ -24,21 +24,25 @@ shared/src/commonMain/kotlin/<package>/
   navigation/        導航組裝（AppNavigation：NavKey 註冊、entryProvider、底部 tab 列；TopLevelDestination：tab 清單）
   core/
     common/          AppResult / DataError、AppDispatchers、Platform、AppBuildConfig（BuildKonfig 產生）
-    model/           跨 feature 共用的 model
     network/
       client/        通用網路層：NetworkService、HttpClientFactory、ResponseDecoder（換專案不用改）
-      api/<業務>/    XxxApiService + request/（path、query、body）+ response/（DTO）
-      di/            HttpClient 與所有 API service 的註冊一覽
+      auth/          token 自動帶入與 401 刷新的機制（AuthTokenProvider），刷新 API 由 AuthRepository 提供
+      di/            HttpClient / NetworkService 的註冊
     storage/         本機儲存：TokenStore（KSafe 加密）、Settings
-    repository/      依業務分資料夾，feature 唯一的資料入口（DTO → domain model 也在這裡）
+    repository/<業務>/  後端 API：XxxRepository + request/（path、query、body）+ response/，feature 唯一的資料入口
     designsystem/    AppTheme、Spacing、AppTopBar
     ui/              Loading/Error 畫面、ObserveAsEvents、DataError 訊息
     navigation/      NavigationState（每個 tab 各一條 back stack）、NavKey 序列化、HideTabBar
   feature/
-    auth/            登入畫面（App 依登入狀態切換登入頁 / 主畫面）
     home/            範例：列表畫面
     detail/          範例：帶參數的畫面（NavKey 參數 → ViewModel）
     settings/        範例：第二個 tab，含會隱藏 tab 列的 About 頁
+shared/src/commonMain/composeResources/
+  values/strings.xml       英文（預設語系）
+  values-zh/strings.xml    繁中
+  drawable/                圖片
+  font/                    字型
+  files/                   其他檔案（JSON 等）
 shared/src/commonTest/kotlin/<package>/
   core/testing/      MainDispatcherTest、TestAppDispatchers、Fake Repository / TokenStore、MockHttp（MockEngine）
 ```
@@ -72,41 +76,68 @@ shared/src/commonTest/kotlin/<package>/
 ./scripts/new-feature.sh profile
 ```
 
-腳本會以 `feature/home` 為範本產生程式碼與測試，接著依照輸出的指示在 `AppNavigation.kt`、`Koin.kt` 和兩支測試中完成註冊。
+腳本會以 `feature/home` 為範本產生程式碼與測試，並在每個 `strings.xml` 加上 `profile_` 開頭的字串（先填 `Profile`，記得翻譯）。接著依照輸出的指示在 `AppNavigation.kt`、`Koin.kt` 和兩支測試中完成註冊。
 
 > NavKey 沒註冊時 iOS 會在儲存 back stack 時 crash，`AppNavKeyConfigurationTest` 就是用來擋這件事的。
 
-## 網路層與登入
+## 網路層
 
-分三層，每層一個明確職責：
+分兩層：
 
 | 層 | 位置 | 職責 |
 |---|---|---|
-| 網路層 | `core/network/client` | 送請求、參數轉換、錯誤 → `AppResult<T, DataError.Network>`。與後端無關，換專案不用改 |
-| API service | `core/network/api/<業務>` | 後端有什麼：一支方法對應一支 API。介面與 Impl 同檔；`request/` 放 path / query / body，`response/` 放 DTO，一個 class 一個檔 |
-| Repository | `core/repository/<業務>` | App 需要什麼：呼叫 API、組合儲存、DTO → domain model、保存狀態。Feature 唯一能碰的資料入口 |
+| 網路層 | `core/network` | 送請求、參數轉換、token 刷新、錯誤 → `AppResult<T, DataError.Network>` |
+| Repository | `core/repository/<業務>` | 後端有什麼 API：一支方法對應一支 API，直接回傳 Response。介面與實作同檔，`request/`、`response/` 放在旁邊，一個 class 一個檔 |
 
-簡單的業務 Repository 會很薄（幾乎只是轉手 + 轉換），這是正常的：feature 因此永遠看不到 DTO，之後要加快取、合併多支 API 也不用改 feature。
+業務邏輯寫在 ViewModel，畫面直接使用 Response，不另外轉成 domain model。
 
 ```kotlin
-// API service 只描述請求：path / query 參數由 @Serializable class 自動轉換
-override suspend fun getItem(pathParams: ItemPathParameters) =
-    network.get<ItemResponse>(path = "{id}", pathParams = pathParams)
+// Repository 只描述請求：path / query 參數由 @Serializable class 自動轉換
+override suspend fun getItem(id: String): AppResult<ItemResponse, DataError> =
+    network.get(path = "{id}", pathParams = ItemPathParameters(id))
 ```
 
 - **參數**：`{name}` 由 pathParams 的欄位替換並做 URL encoding，沒替換到會直接拋例外；queryParams 的 null 欄位省略、List 展開成重複參數；名稱不同用 `@SerialName`
 - **錯誤**：`DataError.Network` 是 sealed（`NoInternet`、`Timeout`、`Unauthorized`、`Http(code)`、`Business(code, message)`、`Serialization`、`Unknown`）。取消會照常往外拋
-- **Response 格式**：預設 body 就是資料。後端有 envelope（`{success, data, error}` 之類）時，實作一個 `ResponseDecoder` 傳給 `NetworkService`，API service 不用改。寫法見 `ResponseDecoder` 的 KDoc 與 `ResponseDecoderTest`
+- **Response 格式**：預設 body 就是資料。後端有 envelope（`{success, data, error}` 之類）時，實作一個 `ResponseDecoder` 傳給 `NetworkService`，Repository 不用改。寫法見 `ResponseDecoder` 的 KDoc 與 `ResponseDecoderTest`
 - **重試**：只重試 GET / PUT / DELETE 等可安全重送的請求（5xx 或連線失敗，指數退避），POST 永遠不重試
-- **登入 token**：
-  - `TokenStore` 以 [KSafe](https://github.com/ioannisa/KSafe) 加密保存（Android Keystore / iOS Keychain）
-  - 一般 API 走 `AuthenticatedApi` client，自動帶 bearer token，401 時自動刷新；login / refresh 走不帶 token 的 `PublicApi` client
-  - 同時多個請求 401 時只會刷新一次；refresh token 被拒時自動登出，App 回到登入頁
 - **備份**：Android 的備份規則（`androidApp/src/main/res/xml`）排除 KSafe 的檔案，因為解密金鑰無法隨備份還原。一般設定（multiplatform-settings）照常備份
-- **示範模式**：目前綁定 `DemoAuthRepository`（任何帳號、非空密碼都能登入）與 `DemoItemRepository`，不需要後端就能執行。接上後端時，到 `RepositoryModule` 換成 `Default…Repository`（註解裡有寫法）
-- **不需要登入的 App**：`App.kt` 直接呼叫 `AppNavigation()`，再移除 `feature/auth`
+- **示範模式**：目前綁定 `DemoItemRepository`，不需要後端就能執行。接上後端時，到 `RepositoryModule` 換成 `DefaultItemRepository`（註解裡有寫法）
 
-新增一支 API：在 `core/network/api/<業務>/request|response/` 新增 model → 在 `XxxApiService` 介面加方法 → 在 Impl 描述請求 → 用 MockEngine 寫測試（參考 `ItemApiServiceTest`）→ 在 Repository 加對應方法。新業務就各開一個資料夾，API service 註冊在 `NetworkModule`、Repository 註冊在 `RepositoryModule`。
+新增一支 API：在 `core/repository/<業務>/request|response/` 新增 model → 在 `XxxRepository` 介面加方法 → 在 `DefaultXxxRepository` 描述請求 → 用 MockEngine 寫測試（參考 `DefaultItemRepositoryTest`）。新業務就開一個資料夾，並在 `RepositoryModule` 註冊；一般 API 傳入 `get(AuthenticatedApi)`，不該帶 token 的傳入 `get(PublicApi)`。
+
+## Token 與登入
+
+模板沒有登入畫面，App 開啟後直接進主畫面；但 token 的保存、帶入與刷新已經做好，也有測試（`AuthTokenProviderTest`）：
+
+- `TokenStore` 以 [KSafe](https://github.com/ioannisa/KSafe) 加密保存（Android Keystore / iOS Keychain）
+- 一般 API 走 `AuthenticatedApi` client：有 token 就自動帶上，401 時由 Ktor 的 bearer 驗證觸發刷新並重送原請求；沒有 token 時就是一般請求，所以不需要登入的 App 不用改任何東西
+- login / refresh 走不帶 token 的 `PublicApi` client，避免刷新時又觸發刷新
+- `AuthTokenProvider` 告訴 Ktor token 存在哪裡，以及刷新後要保存還是清掉
+- 同時多個請求 401 只會刷新一次；後端沒有換發新的 refresh token 時沿用舊的
+- refresh token 被拒（400 / 401 / 403）時清掉 token，等同登出；斷線、限流（429）、後端故障（5xx）則保留
+
+### 加上登入
+
+1. 依後端文件調整 `core/repository/auth` 的登入與刷新 API（`DefaultAuthRepository` 的路徑、`request/`、`response/`）；刷新機制在 `core/network/auth`，不用改
+2. 新增 `feature/auth`，ViewModel 呼叫 `AuthRepository.login(...)`；登出則呼叫 `logout()`
+3. 在 `App.kt` 依登入狀態切換畫面，登入、登出、token 失效都不需要自己導航：
+
+```kotlin
+val authRepository = koinInject<AuthRepository>()
+val isLoggedIn by authRepository.isLoggedIn.collectAsStateWithLifecycle(initialValue = null)
+when (isLoggedIn) {
+    null -> Surface(Modifier.fillMaxSize()) {}   // 正在讀取儲存的 token，避免閃過登入頁
+    true -> AppNavigation()
+    // 登入頁在 NavDisplay 之外，要給它自己的 ViewModel 範圍，
+    // 否則 ViewModel 會跟著 Activity 存活，登出後帳號密碼仍留在輸入框
+    false -> CompositionLocalProvider(LocalViewModelStoreOwner provides rememberViewModelStoreOwner()) {
+        LoginRoute()
+    }
+}
+```
+
+確定不會用到登入時，可以刪除 `core/network/auth`、`core/repository/auth`、`TokenStore` 與 KSafe，並移除 `NetworkModule` 的 `AuthenticatedApi`。
 
 ## 導航（Navigation 3 + 底部 tab）
 
@@ -127,6 +158,79 @@ override suspend fun getItem(pathParams: ItemPathParameters) =
 - 隱藏 tab 列：`entry<XxxKey>(metadata = metadata { put(HideTabBar, true) }) { … }`
 - 新增 tab：在 `TopLevelDestination` 加一項，並在 `AppNavigation` 的 entryProvider 接上它的 entry
 
+## 多語系
+
+文字放在 `shared/src/commonMain/composeResources/`，Android 與 iOS 共用：
+
+| 資料夾 | 語系 |
+|---|---|
+| `values/strings.xml` | 英文，也是找不到對應語系時的預設（例如日文系統會看到英文） |
+| `values-zh/strings.xml` | 繁中（簡中、港澳的使用者也會看到繁中） |
+
+App 跟著系統語言；Android 13 以上與 iOS 也可以在系統設定裡單獨替這個 App 選語言，不用另外寫切換畫面。
+
+**新增一段文字**：每個 `strings.xml` 都加同一個 key，key 用 feature 名稱當前綴（`home_title`、`settings_about`），共用的用 `common_`、錯誤訊息用 `error_`。
+
+```xml
+<string name="detail_id">ID: %1$s</string>   <!-- 有參數時用 %1$s、%2$d -->
+```
+
+**在畫面上使用**：
+
+```kotlin
+AppTopBar(title = stringResource(Res.string.home_title))
+Text(stringResource(Res.string.detail_id, item.id))
+```
+
+`Res` 在 `<package>.core.resources`，會在編譯時自動產生。
+
+**ViewModel 不碰文字**：`UiState` 放型別（例如 `DataError`、enum），由畫面轉成文字，這樣切換語言時畫面會自動更新，ViewModel 測試也不用處理資源。錯誤訊息用 `DataError.toMessage()`（Composable 裡）或 `DataError.message()`（suspend，例如在 `LaunchedEffect` 裡顯示 Snackbar）。後端回傳的錯誤訊息會原樣顯示，不翻譯。
+
+**漏翻檢查**：`./gradlew :shared:checkStringResources`（已掛在 `check` 底下）會比對每個語系的 key 是否跟 `values/` 一致。漏翻不會編譯失敗，只會悄悄顯示英文，所以靠這個檢查來擋。
+
+**新增語系**（例如日文）：
+
+1. 加 `values-ja/strings.xml`，翻譯所有 key
+2. `androidApp/src/main/res/xml/locales_config.xml` 加 `<locale android:name="ja" />`
+3. `iosApp/iosApp/Info.plist` 的 `CFBundleLocalizations` 加 `ja`
+
+第 2、3 步是讓系統設定的「App 語言」選單出現這個語言。
+
+**Compose 以外的文字**要放在各平台：Android 的 App 名稱在 `androidApp/src/main/res/values*/strings.xml`；iOS 的 App 名稱與權限說明（`NSCameraUsageDescription` 等）要在 Xcode 新增 `InfoPlist.xcstrings` 翻譯。
+
+## 圖片、字型與其他檔案
+
+和文字一樣放在 `shared/src/commonMain/composeResources/`，Android 與 iOS 共用，編譯時會產生 `Res.drawable.xxx`、`Res.font.xxx`：
+
+| 資料夾 | 放什麼 | 使用方式 |
+|---|---|---|
+| `drawable/` | PNG、JPG、WebP、Android Vector Drawable（XML） | `Image(painterResource(Res.drawable.logo), contentDescription = …)` |
+| `font/` | TTF、OTF | `FontFamily(Font(Res.font.brand_regular), Font(Res.font.brand_bold, FontWeight.Bold))`。`Font()` 是 Composable，所以 `Typography` 要在 `AppTheme` 裡建立 |
+| `files/` | 任意檔案 | `Res.readBytes("files/sample.json")`（suspend，路徑要寫完整） |
+
+- 檔名只能用小寫英文、數字和底線（`ic_logo.xml`），檔名就是程式裡的名稱。
+- **SVG 不能直接放**：先用 Android Studio 的 Vector Asset 轉成 XML。
+- 中文字型一套就好幾 MB，沒有特別需求就用系統字型。
+
+需要時再建立的資料夾（檔名要和 `drawable/` 裡的一樣，系統會自動挑選）：
+
+| 資料夾 | 什麼時候用 |
+|---|---|
+| `drawable-dark/` | 深色模式要換一張圖 |
+| `drawable-zh/` | 圖上有文字，要分語系（例如活動 banner） |
+| `drawable-xxhdpi/` 等 | 點陣圖想依螢幕密度提供不同尺寸；不建的話放一張高解析度的就好 |
+
+**顏色不放這裡**：Compose Multiplatform 的資源不支援顏色。顏色寫在 `core/designsystem/theme/Color.kt`，深色與淺色由 `AppTheme` 的 `ColorScheme` 切換，畫面上用 `MaterialTheme.colorScheme.primary` 取色。Material 沒有的品牌色（例如「成功」的綠色）也加在 `designsystem/theme`。
+
+**留在各平台的**：系統在 Compose 啟動前就要讀的東西，不能放在 `composeResources`。
+
+| 項目 | Android | iOS |
+|---|---|---|
+| App icon | `androidApp/src/main/res/mipmap-*` | `iosApp/iosApp/Assets.xcassets/AppIcon.appiconset` |
+| 啟動畫面 | `androidApp/src/main/res` + theme | Launch Screen |
+| 推播小圖示 | `androidApp/src/main/res/drawable` | 不需要 |
+| 系統元件強調色 | 不需要 | `Assets.xcassets/AccentColor.colorset` |
+
 ## 環境設定
 
 `AppBuildConfig` 提供 `ENVIRONMENT`、`IS_DEBUG`、`BASE_URL`、`API_KEY`。
@@ -142,7 +246,7 @@ Xcode 建置無法帶 `-P`，可在 `local.properties` 加上 `buildkonfig.flavo
 ```bash
 ./gradlew :shared:testAndroidHostTest     # JVM
 ./gradlew :shared:iosSimulatorArm64Test   # iOS 模擬器
-./gradlew :shared:check                   # 測試 + package 邊界檢查
+./gradlew :shared:check                   # 測試 + package 邊界檢查 + 多語系 key 檢查
 ```
 
 ## 什麼時候該拆多模組

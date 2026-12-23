@@ -9,7 +9,6 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinSerialization)
-    alias(libs.plugins.skie)
     alias(libs.plugins.buildkonfig)
 }
 
@@ -34,7 +33,7 @@ kotlin {
         }
         minSdk = libs.versions.android.minSdk.get().toInt()
         compilerOptions {
-            jvmTarget = JvmTarget.JVM_11
+            jvmTarget = JvmTarget.JVM_17
         }
         androidResources {
             enable = true
@@ -127,6 +126,45 @@ dependencies {
     androidRuntimeClasspath(libs.compose.uiTooling)
 }
 
+// ── 多語系 ────────────────────────────────────────────────────────────────
+// 文字放在 src/commonMain/composeResources/values*/strings.xml，程式裡用 Res.string.xxx。
+// values/ 是英文（也是找不到對應語系時的預設），values-zh/ 是繁中（簡中、港澳的使用者也會看到繁中）。
+compose.resources {
+    packageOfResClass = "$appNamespace.core.resources"
+}
+
+// 每個語系都要有跟 values/ 相同的 key；漏翻不會編譯失敗，只會默默顯示英文。
+// 執行：./gradlew :shared:checkStringResources（已掛在 check 底下）
+val checkStringResources = tasks.register("checkStringResources") {
+    group = "verification"
+    description = "Checks that every locale defines the same string keys as values/."
+    val resourcesDir = layout.projectDirectory.dir("src/commonMain/composeResources")
+    inputs.dir(resourcesDir)
+
+    doLast {
+        val keyRegex = Regex("""<(?:string|plurals|string-array)\s+name="([^"]+)"""")
+        fun keysOf(dir: File): Set<String> = dir.listFiles { file -> file.extension == "xml" }.orEmpty()
+            .flatMap { file -> keyRegex.findAll(file.readText()).map { it.groupValues[1] } }
+            .toSet()
+
+        val root = resourcesDir.asFile
+        val expected = keysOf(root.resolve("values"))
+        val problems = root.listFiles { dir -> dir.isDirectory && dir.name.startsWith("values-") }.orEmpty()
+            .sortedBy { it.name }
+            .flatMap { localeDir ->
+                val actual = keysOf(localeDir)
+                (expected - actual).sorted().map { "${localeDir.name} 缺少 $it" } +
+                    (actual - expected).sorted().map { "${localeDir.name} 多出 $it（values/ 沒有）" }
+            }
+
+        if (problems.isNotEmpty()) {
+            throw GradleException("多語系 key 不一致：\n" + problems.joinToString("\n") { "  $it" })
+        }
+    }
+}
+
+tasks.named("check") { dependsOn(checkStringResources) }
+
 // ── 環境設定 ──────────────────────────────────────────────────────────────
 // 在 common 程式碼用 AppBuildConfig.BASE_URL 等取用。
 // 切換環境：-Pbuildkonfig.flavor=staging|prod（預設 dev），
@@ -196,7 +234,7 @@ val checkPackageBoundaries = tasks.register("checkPackageBoundaries") {
                 else -> return@forEach
             }
             val forbidden = when {
-                // feature 只能透過 Repository 取資料，不能直接碰 API service、DTO 或儲存
+                // feature 只能透過 Repository 取資料，不能直接碰 HTTP client、token 或儲存
                 layer == "feature" -> featureForbidden
                 layer == "core" && segments.getOrNull(1) in setOf("network", "storage") -> dataSourceForbidden
                 else -> emptyList()

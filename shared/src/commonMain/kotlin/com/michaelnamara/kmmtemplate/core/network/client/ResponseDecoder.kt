@@ -28,7 +28,7 @@ import kotlinx.serialization.json.Json
  *
  *     override fun decodeError(statusCode: Int, body: String): DataError.Network =
  *         runCatching { json.decodeFromString(Envelope.serializer(JsonElement.serializer()), body).error }
- *             .getOrNull()?.toBusinessError() ?: super.decodeError(statusCode, body)
+ *             .getOrNull()?.toBusinessError(statusCode) ?: super.decodeError(statusCode, body)
  * }
  * ```
  * 一個 NetworkService 對應一個後端，所以不同後端（自家 API、第三方 API）可以各用不同的 decoder。

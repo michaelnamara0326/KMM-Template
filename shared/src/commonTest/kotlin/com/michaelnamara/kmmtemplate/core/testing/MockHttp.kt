@@ -1,6 +1,6 @@
 package com.michaelnamara.kmmtemplate.core.testing
 
-import com.michaelnamara.kmmtemplate.core.network.client.BearerTokenProvider
+import com.michaelnamara.kmmtemplate.core.network.auth.AuthTokenProvider
 import com.michaelnamara.kmmtemplate.core.network.client.HttpClientFactory
 import com.michaelnamara.kmmtemplate.core.network.client.NetworkConfig
 import com.michaelnamara.kmmtemplate.core.network.client.NetworkService
@@ -16,6 +16,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.http.content.TextContent
 import io.ktor.http.headersOf
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 
 const val TEST_BASE_URL = "https://api.test/v1/"
 
@@ -25,13 +27,15 @@ val TestNetworkConfig = NetworkConfig(baseUrl = TEST_BASE_URL, retryBaseDelayMil
 class MockHttp(
     config: NetworkConfig = TestNetworkConfig,
     decoder: ResponseDecoder = PlainResponseDecoder(),
-    tokenProvider: BearerTokenProvider? = null,
+    tokenProvider: AuthTokenProvider? = null,
     handler: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData,
 ) {
-    val requests = mutableListOf<HttpRequestData>()
+    // 併發測試時 handler 會在多個執行緒執行，用 StateFlow 確保記錄不會遺失
+    private val recorded = MutableStateFlow<List<HttpRequestData>>(emptyList())
+    val requests: List<HttpRequestData> get() = recorded.value
 
     val engine = MockEngine { request ->
-        requests += request
+        recorded.update { it + request }
         handler(request)
     }
 

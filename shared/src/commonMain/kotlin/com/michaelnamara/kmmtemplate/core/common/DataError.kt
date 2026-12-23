@@ -21,8 +21,15 @@ sealed interface DataError : AppError {
             val isServerError: Boolean get() = statusCode in 500..599
         }
 
-        /** 後端回傳的業務錯誤（例如 envelope 裡 success=false）。保留後端原始的錯誤碼與訊息。 */
-        data class Business(val code: String, val message: String? = null) : Network
+        /**
+         * 後端回傳的業務錯誤（例如 envelope 裡 success=false）。保留後端原始的錯誤碼與訊息。
+         * [statusCode] 為非 2xx 回應的 HTTP 狀態碼；2xx 但 envelope 標示失敗時為 null。
+         */
+        data class Business(
+            val code: String,
+            val message: String? = null,
+            val statusCode: Int? = null,
+        ) : Network
 
         /** 回應內容無法解析成預期的型別。 */
         data class Serialization(val cause: Throwable? = null) : Network

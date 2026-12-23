@@ -31,10 +31,10 @@ import kotlinx.serialization.serializer
 /**
  * 執行 HTTP 請求並把結果轉成 [AppResult]：組 URL → 套參數 → 送出 → 解析 → 錯誤處理。
  *
- * API Service 只需描述請求：
+ * Repository 只需描述請求：
  * ```
- * override suspend fun getItem(pathParams: ItemPathParameters): AppResult<ItemResponse, DataError.Network> =
- *     network.get(path = "{id}", pathParams = pathParams)
+ * override suspend fun getItem(id: String): AppResult<ItemResponse, DataError> =
+ *     network.get(path = "{id}", pathParams = ItemPathParameters(id))
  * ```
  *
  * 參數規則：
@@ -53,7 +53,7 @@ class NetworkService(
     private val rootPath: String = "",
 ) {
 
-    /** 回傳一個所有 path 都以 [path] 開頭的 NetworkService，讓 API Service 宣告一次自己的根路徑。 */
+    /** 回傳一個所有 path 都以 [path] 開頭的 NetworkService，讓 Repository 宣告一次自己的根路徑。 */
     fun withRootPath(path: String): NetworkService =
         NetworkService(client, decoder, json, joinPath(rootPath, path))
 

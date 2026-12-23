@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  App 支援的語系，Android 13 以上會在「系統設定 > 應用程式語言」列出，讓使用者單獨替這個 App 選語言。
+  新增語系時：composeResources 加 values-xx/，這裡也加一行。
+-->
+<locale-config xmlns:android="http://schemas.android.com/apk/res/android">
+    <locale android:name="en" />
+    <locale android:name="zh-TW" />
+</locale-config>

@@ -41,6 +41,7 @@ import com.michaelnamara.kmmtemplate.feature.home.navigation.homeNavKeys
 import com.michaelnamara.kmmtemplate.feature.settings.navigation.AboutKey
 import com.michaelnamara.kmmtemplate.feature.settings.navigation.settingsEntries
 import com.michaelnamara.kmmtemplate.feature.settings.navigation.settingsNavKeys
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 新增 feature 時要改的地方：
@@ -116,7 +117,7 @@ private fun AppTabBar(navigationState: NavigationState) {
                 selected = navigationState.currentTab == destination.key,
                 onClick = { navigationState.selectTab(destination.key) },
                 icon = { Icon(destination.icon, contentDescription = null) },
-                label = { Text(destination.label) },
+                label = { Text(stringResource(destination.label)) },
             )
         }
     }
